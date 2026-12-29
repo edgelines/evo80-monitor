@@ -32,6 +32,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         signalSource = source
     }
 
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        while let reason = model.saveBeforeQuit() {
+            let alert = NSAlert()
+            alert.messageText = "통계를 저장하지 못했습니다"
+            alert.informativeText = "\(reason)\n지금 끝내면 마지막 저장 뒤의 기록이 사라집니다."
+            for title in ["다시 저장", "취소", "저장하지 않고 종료"] { alert.addButton(withTitle: title) }
+            NSApp.activate()
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: continue
+            case .alertSecondButtonReturn: return .terminateCancel
+            default: return .terminateNow
+            }
+        }
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_: Notification) { model.finish() }
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { false }
 }

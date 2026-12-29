@@ -11,6 +11,13 @@ public struct ChatterEngine: Sendable {
         var hasRepeated = false
         /// 막은 누름이면 뗄 때까지 이어지는 신호도 함께 막는다.
         var isBlocked = false
+        /// 멈추기 전에 막은 누름. 뗄 때까지 막기만 하고 간격은 재지 않는다.
+        var isLeftover = false
+
+        /// 막은 누름의 뗀 신호를 놓쳤으면 이어진 신호로 보지 않는다. 다음 정상 입력까지 막으면 안 된다.
+        func lostRelease(_ signal: Signal, at time: UInt64) -> Bool {
+            isBlocked && signal == .down && milliseconds(from: lastSignalAt, to: time) > Statistics.longestInterval
+        }
     }
 
     public private(set) var statistics: Statistics
@@ -25,13 +32,14 @@ public struct ChatterEngine: Sendable {
     }
 
     public mutating func handle(_ signal: Signal, _ key: Key, at time: UInt64) -> Verdict {
-        if isPaused { return finishBlocked(signal, key) }
+        if let verdict = finishLeftover(signal, key, at: time) { return verdict }
+        if isPaused { return .pass }
         guard signal != .up else {
             presses[key]?.isDown = false
             return presses[key]?.isBlocked == true ? .block : .pass
         }
-        if var press = presses[key], press.isDown {
-            let interval = Self.milliseconds(from: press.lastSignalAt, to: time)
+        if var press = presses[key], press.isDown, !press.lostRelease(signal, at: time) {
+            let interval = milliseconds(from: press.lastSignalAt, to: time)
             if !press.hasRepeated { statistics.add(signal == .down ? .firstRepeat : .firstSystemRepeat, interval, key) }
             statistics.add(signal == .down ? .repeatSignal : .systemRepeat, interval, key)
             press.hasRepeated = true
@@ -48,7 +56,7 @@ public struct ChatterEngine: Sendable {
         sessionPresses += 1
         var press = Press(startedAt: time, lastSignalAt: time)
         if let startedAt = presses[key]?.startedAt {
-            let interval = Self.milliseconds(from: startedAt, to: time)
+            let interval = milliseconds(from: startedAt, to: time)
             if interval <= Statistics.longestInterval { statistics.add(.reentry, interval, key) }
             if isBlocking, interval <= blockLimit {
                 press.isBlocked = true
@@ -63,7 +71,11 @@ public struct ChatterEngine: Sendable {
         guard paused != isPaused else { return }
         isPaused = paused
         // 멈춘 동안의 간격은 재지 않는다. 막던 누름은 뗄 때까지 마저 막는다.
-        presses = presses.filter { $0.value.isDown && $0.value.isBlocked }
+        presses = presses.filter { $0.value.isDown && $0.value.isBlocked }.mapValues {
+            var press = $0
+            press.isLeftover = true
+            return press
+        }
     }
 
     /// 신호를 놓쳤을 수 있을 때 부른다. 눌린 상태를 잊어 잘못 세거나 계속 막지 않게 한다.
@@ -76,14 +88,17 @@ public struct ChatterEngine: Sendable {
         sessionPresses = 0
     }
 
-    private mutating func finishBlocked(_ signal: Signal, _ key: Key) -> Verdict {
-        guard presses[key] != nil else { return .pass }
-        if signal == .systemRepeat { return .block }
-        presses[key] = nil
-        return signal == .up ? .block : .pass
+    private mutating func finishLeftover(_ signal: Signal, _ key: Key, at time: UInt64) -> Verdict? {
+        guard let press = presses[key], press.isLeftover else { return nil }
+        if press.lostRelease(signal, at: time) {
+            presses[key] = nil
+            return nil
+        }
+        if signal == .up { presses[key] = nil } else { presses[key]?.lastSignalAt = time }
+        return .block
     }
+}
 
-    private static func milliseconds(from start: UInt64, to end: UInt64) -> Int {
-        end > start ? Int((end - start) / 1_000_000) : 0
-    }
+private func milliseconds(from start: UInt64, to end: UInt64) -> Int {
+    end > start ? Int((end - start) / 1_000_000) : 0
 }

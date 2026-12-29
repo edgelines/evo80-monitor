@@ -101,6 +101,14 @@ final class AppModel {
         }
     }
 
+    /// 끝내기 전에 저장한다. 실패하면 까닭을 돌려준다.
+    func saveBeforeQuit() -> String? {
+        refresh()
+        saveIfNeeded()
+        if case .failed(let reason) = saveState { return reason }
+        return nil
+    }
+
     func finish() {
         monitor.stop()
         refresh()

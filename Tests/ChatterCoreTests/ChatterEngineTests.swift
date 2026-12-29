@@ -145,6 +145,39 @@ func blocksReentryUpToLimit(gap: Double, blocked: Bool) {
     #expect(driver.engine.statistics.suspects(.firstRepeat, within: 300) == 0)
 }
 
+@Test func pausedBlockedPressSwallowsRawRepeats() {
+    var driver = Driver(blocking: 85)
+    #expect(driver.retype(.F, after: 40) == .block)
+    driver.engine.setPaused(true)
+    #expect(driver.send(.down, .F, 50) == .block)
+    #expect(driver.send(.systemRepeat, .F, 250) == .block)
+    #expect(driver.send(.up, .F, 260) == .block)
+    #expect(driver.send(.down, .F, 270) == .pass)
+}
+
+@Test func resumingOnlyFinishesTheOldPress() {
+    var driver = Driver(blocking: 85)
+    #expect(driver.retype(.F, after: 40) == .block)
+    let before = driver.engine.statistics
+    driver.engine.setPaused(true)
+    driver.engine.setPaused(false)
+    #expect(driver.send(.systemRepeat, .F, 260) == .block)
+    #expect(driver.send(.up, .F, 270) == .block)
+    #expect(driver.engine.statistics == before)
+    #expect(driver.send(.down, .F, 290) == .pass)
+    #expect(driver.engine.statistics.buckets == before.buckets)
+    #expect(driver.engine.statistics.presses == before.presses + 1)
+}
+
+@Test(arguments: [false, true]) func lostReleaseDoesNotBlockTheNextPress(paused: Bool) {
+    var driver = Driver(blocking: 85)
+    #expect(driver.retype(.F, after: 40) == .block)
+    driver.engine.setPaused(paused)
+    #expect(driver.send(.down, .F, 2000) == .pass)
+    #expect(driver.send(.systemRepeat, .F, 2250) == .pass)
+    #expect(driver.send(.up, .F, 2300) == .pass)
+}
+
 @Test func forgettingPressesNeverLeavesAKeyBlocked() {
     var driver = Driver(blocking: 85)
     #expect(driver.retype(.F, after: 40) == .block)

@@ -53,13 +53,14 @@ private func withStore(_ body: (StateStore) throws -> Void) throws {
     #expect(settings.blockLimit == 85 && settings.suspectLimit == 1)
 }
 
-@Test func damagedFileIsKeptAside() throws {
+@Test(arguments: ["{", #"{"settings":{"blockLimit":85,"isBlocking":false,"showsAll":false,"suspectLimit":85},"statistics":{"presses":9223372036854775807,"blocked":0,"intervals":[]}}"#])
+func damagedFileIsKeptAside(content: String) throws {
     try withStore { store in
         try store.save(SavedState(statistics: sample()))
-        try Data("{".utf8).write(to: store.file)
+        try Data(content.utf8).write(to: store.file)
         let (state, damaged) = try store.load()
         #expect(state == SavedState())
-        #expect(try Data(contentsOf: #require(damaged)) == Data("{".utf8))
+        #expect(try Data(contentsOf: #require(damaged)) == Data(content.utf8))
         #expect(!FileManager.default.fileExists(atPath: store.file.path))
     }
 }
