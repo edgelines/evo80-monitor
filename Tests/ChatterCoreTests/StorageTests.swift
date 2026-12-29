@@ -53,7 +53,8 @@ private func withStore(_ body: (StateStore) throws -> Void) throws {
     #expect(settings.blockLimit == 85 && settings.suspectLimit == 1)
 }
 
-@Test(arguments: ["{", #"{"settings":{"blockLimit":85,"isBlocking":false,"showsAll":false,"suspectLimit":85},"statistics":{"presses":9223372036854775807,"blocked":0,"intervals":[]}}"#])
+@Test(arguments: ["{", #"{"settings":{"blockLimit":85,"isBlocking":false,"showsAll":false,"suspectLimit":85},"statistics":{"presses":9223372036854775807,"blocked":0,"intervals":[]}}"#,
+    #"{"settings":{"blockLimit":85,"isBlocking":false,"showsAll":false,"suspectLimit":85},"statistics":{"presses":2,"blocked":0,"intervals":[{"kind":"reentry","ms":40,"key":"F","count":1},{"kind":"reentry","ms":40,"key":"F","count":1}]}}"#])
 func damagedFileIsKeptAside(content: String) throws {
     try withStore { store in
         try store.save(SavedState(statistics: sample()))

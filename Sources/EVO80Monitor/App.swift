@@ -41,14 +41,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate()
             switch alert.runModal() {
             case .alertFirstButtonReturn: continue
-            case .alertSecondButtonReturn: return .terminateCancel
+            case .alertSecondButtonReturn:
+                model.cancelQuit()
+                return .terminateCancel
             default: return .terminateNow
             }
         }
         return .terminateNow
     }
 
-    func applicationWillTerminate(_: Notification) { model.finish() }
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { false }
 }
 

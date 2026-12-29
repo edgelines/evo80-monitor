@@ -87,14 +87,12 @@ extension Statistics: Codable {
         presses = try box.decode(Int.self, forKey: .presses)
         blocked = try box.decode(Int.self, forKey: .blocked)
         let records = try box.decode([Record].self, forKey: .intervals)
-        // 더하다 넘칠 수 있는 값은 깨진 기록이다.
+        // 더하다 넘칠 수 있는 값이나 겹친 줄은 앱이 만들지 않는 깨진 기록이다.
         let sane = 0...1_000_000_000_000
-        guard sane.contains(presses), sane.contains(blocked),
+        buckets = Dictionary(records.map { (Bucket($0.kind, $0.ms, $0.key), $0.count) }) { first, _ in first }
+        guard sane.contains(presses), sane.contains(blocked), buckets.count == records.count,
               records.allSatisfy({ sane.contains($0.count) && (0...Self.overflow).contains($0.ms) }) else {
             throw DecodingError.dataCorrupted(.init(codingPath: box.codingPath, debugDescription: "횟수나 간격이 범위를 벗어났다"))
-        }
-        for record in records {
-            buckets[Bucket(record.kind, record.ms, record.key), default: 0] += record.count
         }
     }
 
