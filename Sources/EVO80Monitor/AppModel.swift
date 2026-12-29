@@ -5,7 +5,7 @@ import ServiceManagement
 
 @MainActor @Observable
 final class AppModel {
-    enum Status { case noPermission, failed, paused, secureInput, measuring }
+    enum Status { case noPermission, failed, paused, secureInput, measuring, quitting }
     enum SaveState { case saved(Date?), pending, failed(String) }
 
     private(set) var status = Status.noPermission
@@ -26,7 +26,6 @@ final class AppModel {
     @ObservationIgnored private let store: StateStore
     @ObservationIgnored private let monitor: KeyMonitor
     @ObservationIgnored private var seenChanges = 0
-    @ObservationIgnored private var isQuitting = false
     @ObservationIgnored private var timers: [Timer] = []
     /// 창이 가려져도 탭이 늦어지지 않게 App Nap 을 막는다.
     @ObservationIgnored private let activity = ProcessInfo.processInfo.beginActivity(
@@ -104,8 +103,8 @@ final class AppModel {
 
     /// 더 세지 않게 멈춘 뒤 저장한다. 실패하면 까닭을 돌려준다.
     func saveBeforeQuit() -> String? {
-        isQuitting = true
         monitor.stop()
+        status = .quitting
         refresh()
         saveIfNeeded()
         if case .failed(let reason) = saveState { return reason }
@@ -113,7 +112,7 @@ final class AppModel {
     }
 
     func cancelQuit() {
-        isQuitting = false
+        status = .paused
         checkTap()
     }
 
@@ -136,7 +135,7 @@ final class AppModel {
     }
 
     private func checkTap() {
-        guard !isQuitting else { return }
+        guard status != .quitting else { return }
         let next: Status
         if !KeyMonitor.isPermitted {
             monitor.stop()

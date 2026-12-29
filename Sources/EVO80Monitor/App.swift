@@ -77,7 +77,7 @@ extension AppModel {
     var menuSymbol: String {
         switch status {
         case .noPermission, .failed: "exclamationmark.triangle"
-        case .paused: "pause.circle"
+        case .paused, .quitting: "pause.circle"
         case .secureInput: "lock"
         case .measuring: settings.isBlocking ? "keyboard.fill" : "keyboard"
         }
@@ -92,13 +92,14 @@ extension AppModel.Status {
         case .paused: "일시 정지됨"
         case .secureInput: "측정 안 함 · 보안 입력 중"
         case .measuring: "측정 중"
+        case .quitting: "측정 안 함 · 종료 중"
         }
     }
 
     var color: Color {
         switch self {
         case .noPermission, .failed: .red
-        case .paused, .secureInput: .orange
+        case .paused, .secureInput, .quitting: .orange
         case .measuring: .green
         }
     }
