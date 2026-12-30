@@ -54,7 +54,12 @@ private func withStore(_ body: (StateStore) throws -> Void) throws {
 }
 
 @Test(arguments: ["{", #"{"settings":{"blockLimit":85,"isBlocking":false,"showsAll":false,"suspectLimit":85},"statistics":{"presses":9223372036854775807,"blocked":0,"intervals":[]}}"#,
-    #"{"settings":{"blockLimit":85,"isBlocking":false,"showsAll":false,"suspectLimit":85},"statistics":{"presses":2,"blocked":0,"intervals":[{"kind":"reentry","ms":40,"key":"F","count":1},{"kind":"reentry","ms":40,"key":"F","count":1}]}}"#])
+    #"{"settings":{"blockLimit":85,"isBlocking":false,"showsAll":false,"suspectLimit":85},"statistics":{"presses":2,"blocked":0,"intervals":[{"kind":"reentry","ms":40,"key":"F","count":1},{"kind":"reentry","ms":40,"key":"F","count":1}]}}"#,
+    // 겹친 줄, 간격보다 긴 뗀 뒤, 음수, 재입력보다 많은 횟수.
+    damagedReleases(#"{"ms":40,"released":5,"key":"F","count":1},{"ms":40,"released":5,"key":"F","count":1}"#),
+    damagedReleases(#"{"ms":40,"released":41,"key":"F","count":1}"#),
+    damagedReleases(#"{"ms":40,"released":-1,"key":"F","count":1}"#),
+    damagedReleases(#"{"ms":40,"released":5,"key":"F","count":2},{"ms":40,"released":6,"key":"F","count":1}"#)])
 func damagedFileIsKeptAside(content: String) throws {
     try withStore { store in
         try store.save(SavedState(statistics: sample()))
@@ -70,4 +75,46 @@ func damagedFileIsKeptAside(content: String) throws {
     #expect(sample().rows(suspectsWithin: 85).map(\.id.milliseconds) == [78, 32])
     #expect(sample().rows(suspectsWithin: 77).map(\.id.milliseconds) == [32])
     #expect(sample().rows().map(\.count) == [1, 1, 1, 1, 14, 1])
+}
+
+private func damagedReleases(_ releases: String) -> String {
+    #"{"settings":{"blockLimit":85,"isBlocking":false,"showsAll":false,"suspectLimit":85},"statistics":{"presses":3,"blocked":0,"intervals":[{"kind":"reentry","ms":40,"key":"F","count":2}],"releases":["#
+        + releases + "]}}"
+}
+
+@Test func readsRecordsWithoutReleaseTime() throws {
+    try withStore { store in
+        let old = #"{"settings":{"blockLimit":85,"isBlocking":false,"showsAll":false,"suspectLimit":85},"statistics":{"presses":9,"blocked":1,"intervals":[{"kind":"reentry","ms":70,"key":"S","count":2}]}}"#
+        try store.save(SavedState())
+        try Data(old.utf8).write(to: store.file)
+        var (state, damaged) = try store.load()
+        #expect(damaged == nil && state.statistics.presses == 9 && state.statistics.blocked == 1)
+        #expect(state.statistics.rows() == [.init(id: .init(kind: .reentry, milliseconds: 70), count: 2, keys: [(.S, 2)])])
+        state.statistics.addReentry(70, released: 5, .S)
+        try store.save(state)
+        #expect(try store.load().state == state)
+        // 옛 기록과 새 기록을 두 번 세지 않는다.
+        #expect(state.statistics.rows(suspectsWithin: 85).map(\.id.released) == [5, nil])
+        #expect(state.statistics.rows(suspectsWithin: 85).map(\.count) == [1, 2])
+        #expect(state.statistics.suspects(.reentry, within: 85) == 3)
+    }
+}
+
+@Test func rowsWithTheSameIntervalKeepOneOrder() {
+    for start in 0..<12 {
+        var statistics = Statistics()
+        for step in 0..<12 { statistics.addReentry(70, released: (start + step) % 12, .S) }
+        #expect(statistics.rows().map(\.id.released) == Array(0..<12))
+    }
+}
+
+@Test func csvAddsReleaseTimeOnlyAtTheEnd() {
+    var before = sample(), after = sample()
+    for key in [Key.S, .A] { before.add(.reentry, 70, key) }
+    before.add(.reentry, 60, .S)
+    for key in [Key.S, .A] { after.addReentry(70, released: 5, key) }
+    after.addReentry(60, released: 20, .S)
+    #expect(after.csv() == before.csv() + Data([
+        "뗀 뒤 다시 누름(재입력 60ms),20,S,1", "뗀 뒤 다시 누름(재입력 70ms),5,A,1", "뗀 뒤 다시 누름(재입력 70ms),5,S,1", "",
+    ].joined(separator: "\r\n").utf8))
 }

@@ -69,6 +69,7 @@ struct ContentView: View {
             TableColumn("입력 간격(ms)") { row in
                 Text(row.id.milliseconds > Statistics.longestInterval ? "300 초과" : "\(row.id.milliseconds)").monospacedDigit()
             }.width(min: 80, ideal: 100)
+            TableColumn("뗀 뒤(ms)") { Text($0.id.released.map(String.init) ?? "–").monospacedDigit() }.width(min: 60, ideal: 80)
             TableColumn("발생 횟수") { Text("\($0.count)").monospacedDigit() }.width(min: 60, ideal: 80)
             TableColumn("키별 발생 횟수") { row in
                 Text(row.keys.map { "\($0.key.rawValue) \($0.count)" }.joined(separator: " · ")).monospacedDigit()

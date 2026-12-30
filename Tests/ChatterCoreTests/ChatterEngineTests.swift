@@ -193,3 +193,53 @@ func blocksReentryUpToLimit(gap: Double, blocked: Bool) {
     #expect(driver.engine.statistics == Statistics())
     #expect(driver.engine.sessionPresses == 0)
 }
+
+private typealias Release = Statistics.Release
+
+@Test func measuresTimeSinceReleasePerKey() {
+    var driver = Driver()
+    _ = driver.send(.down, .S, 0)
+    _ = driver.send(.down, .A, 10)
+    _ = driver.send(.up, .S, 65)
+    _ = driver.send(.down, .S, 70.9)
+    _ = driver.send(.up, .A, 80)
+    _ = driver.send(.down, .A, 120)
+    #expect(driver.engine.statistics.releases == [Release(70, released: 5, .S): 1, Release(110, released: 40, .A): 1])
+    #expect(driver.engine.statistics.buckets == [Bucket(.reentry, 70, .S): 1, Bucket(.reentry, 110, .A): 1])
+}
+
+@Test func blockedReentriesAlsoHaveReleaseTime() {
+    var driver = Driver(blocking: 85)
+    _ = driver.send(.down, .S, 0)
+    _ = driver.send(.up, .S, 40)
+    #expect(driver.send(.down, .S, 45) == .block)
+    _ = driver.send(.up, .S, 60)
+    #expect(driver.send(.down, .S, 66) == .block)
+    #expect(driver.engine.statistics.releases == [Release(45, released: 5, .S): 1, Release(21, released: 6, .S): 1])
+}
+
+@Test func lastReleaseCountsAndNeverExceedsTheInterval() {
+    var twice = Driver(), reversed = Driver()
+    for (signal, ms) in [(ChatterEngine.Signal.down, 0.0), (.up, 20), (.up, 65), (.down, 70)] { _ = twice.send(signal, .S, ms) }
+    #expect(twice.engine.statistics.releases == [Release(70, released: 5, .S): 1])
+    // 뗀 시각이 누른 시각보다 앞서 와도 간격을 넘지 않는다.
+    for (signal, ms) in [(ChatterEngine.Signal.down, 0.0), (.up, -30), (.down, 70)] { _ = reversed.send(signal, .S, ms) }
+    #expect(reversed.engine.statistics.releases == [Release(70, released: 70, .S): 1])
+}
+
+@Test func releaseTimeIsNotMeasuredOutsideReentry() {
+    var long = Driver(), held = Driver(), paused = Driver(), forgotten = Driver()
+    for (signal, ms) in [(ChatterEngine.Signal.down, 0.0), (.systemRepeat, 250), (.up, 350), (.down, 355)] { _ = long.send(signal, .S, ms) }
+    _ = held.send(.down, .S, 0)
+    _ = held.send(.down, .S, 30)
+    _ = paused.send(.down, .S, 0)
+    _ = paused.send(.up, .S, 65)
+    paused.engine.setPaused(true)
+    paused.engine.setPaused(false)
+    _ = paused.send(.down, .S, 70)
+    _ = forgotten.send(.down, .S, 0)
+    _ = forgotten.send(.up, .S, 65)
+    forgotten.engine.forgetPresses()
+    _ = forgotten.send(.down, .S, 70)
+    for driver in [long, held, paused, forgotten] { #expect(driver.engine.statistics.releases.isEmpty) }
+}
