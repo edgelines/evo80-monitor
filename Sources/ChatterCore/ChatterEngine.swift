@@ -7,7 +7,9 @@ public struct ChatterEngine: Sendable {
         /// 이번에 누르기 시작한 때. 누르는 도중부터 보기 시작했으면 모른다.
         var startedAt: UInt64?
         var lastSignalAt: UInt64
-        var isDown = true
+        /// 뗀 때. 뗀 신호가 거듭 오면 마지막 것을 쓴다.
+        var releasedAt: UInt64?
+        var isDown: Bool { releasedAt == nil }
         var hasRepeated = false
         /// 막은 누름이면 뗄 때까지 이어지는 신호도 함께 막는다.
         var isBlocked = false
@@ -35,7 +37,7 @@ public struct ChatterEngine: Sendable {
         if let verdict = finishLeftover(signal, key, at: time) { return verdict }
         if isPaused { return .pass }
         guard signal != .up else {
-            presses[key]?.isDown = false
+            presses[key]?.releasedAt = time
             return presses[key]?.isBlocked == true ? .block : .pass
         }
         if var press = presses[key], press.isDown, !press.lostRelease(signal, at: time) {
@@ -55,9 +57,11 @@ public struct ChatterEngine: Sendable {
         statistics.presses += 1
         sessionPresses += 1
         var press = Press(startedAt: time, lastSignalAt: time)
-        if let startedAt = presses[key]?.startedAt {
+        if let previous = presses[key], let startedAt = previous.startedAt {
             let interval = milliseconds(from: startedAt, to: time)
-            if interval <= Statistics.longestInterval { statistics.add(.reentry, interval, key) }
+            if interval <= Statistics.longestInterval {
+                statistics.addReentry(interval, released: previous.releasedAt.map { milliseconds(from: $0, to: time) }, key)
+            }
             if isBlocking, interval <= blockLimit {
                 press.isBlocked = true
                 statistics.blocked += 1
